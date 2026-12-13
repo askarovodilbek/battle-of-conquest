@@ -3,28 +3,29 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Battle of Conquest 2D — 360 Levels & Sound Edition</title>
+  <title>Battle of Conquest 2D — 360 Levels</title>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
-    body {
+    html, body {
+      width: 100%;
+      height: 100%;
       background: #141c14;
       color: #f8fafc;
       font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
       overflow: hidden;
-      display: flex;
-      flex-direction: column;
-      height: 100vh;
     }
     .hud {
+      position: fixed;
+      top: 0; left: 0; right: 0;
+      height: 46px;
       display: flex;
       justify-content: space-between;
       align-items: center;
-      padding: 6px 12px;
+      padding: 0 12px;
       background: rgba(15, 23, 42, 0.96);
       border-bottom: 1px solid rgba(255,255,255,0.12);
-      z-index: 15;
-      height: 46px;
+      z-index: 20;
       gap: 6px;
     }
     .hud-left, .hud-right { display: flex; align-items: center; gap: 7px; }
@@ -45,16 +46,23 @@
     }
     .btn-upgrade { background: #d97706; }
     .btn-dark { background: #334155; border: 1px solid rgba(255,255,255,0.15); }
-    #gameCanvas { flex: 1; width: 100%; display: block; touch-action: none; }
-
+    #gameCanvas {
+      position: fixed;
+      top: 46px;
+      left: 0;
+      width: 100vw;
+      height: calc(100vh - 46px);
+      display: block;
+      touch-action: none;
+      z-index: 1;
+    }
     .biome-badge {
-      position: fixed; top: 52px; left: 12px;
-      background: rgba(15, 23, 42, 0.78);
-      border: 1px solid rgba(255,255,255,0.1);
+      position: fixed; top: 54px; left: 12px;
+      background: rgba(15, 23, 42, 0.82);
+      border: 1px solid rgba(255,255,255,0.12);
       padding: 4px 10px; border-radius: 999px;
       font-size: 11px; color: #cbd5e1; pointer-events: none; z-index: 10;
     }
-
     .overlay {
       position: fixed; inset: 0; background: rgba(7, 11, 20, 0.88);
       display: none; align-items: center; justify-content: center; z-index: 30; padding: 12px;
@@ -73,7 +81,6 @@
       display: grid; grid-template-columns: 1fr 1fr; gap: 10px;
     }
     @media (max-width: 540px) { .panel-body { grid-template-columns: 1fr; } }
-
     .upg-card {
       background: #0f172a; border: 1px solid rgba(255,255,255,0.09);
       border-radius: 12px; padding: 10px 12px; display: flex; justify-content: space-between; align-items: center;
@@ -86,7 +93,6 @@
       border-radius: 8px; font-weight: 700; font-size: 12px; cursor: pointer; min-width: 82px;
     }
     .upg-btn:disabled { background: #334155; color: #64748b; cursor: not-allowed; }
-
     .levels-grid {
       padding: 12px; overflow-y: auto;
       display: grid; grid-template-columns: repeat(auto-fill, minmax(54px, 1fr)); gap: 8px;
@@ -97,7 +103,6 @@
     }
     .lvl-cell.current { border-color: #38bdf8; background: #1d4ed8; }
     .lvl-cell.locked { opacity: 0.35; cursor: not-allowed; }
-
     .modal-box {
       background: #1e293b; padding: 22px; border-radius: 16px; text-align: center;
       border: 1px solid rgba(255,255,255,0.15); width: 310px;
@@ -123,10 +128,8 @@
   </div>
 
   <div class="biome-badge" id="biomeLabel">🌲 Глава 1 • Изумрудный лес</div>
-
   <canvas id="gameCanvas"></canvas>
 
-  <!-- ПРОКАЧКА ДО 50 LVL -->
   <div id="upgradeOverlay" class="overlay">
     <div class="panel">
       <div class="panel-header">
@@ -143,7 +146,6 @@
     </div>
   </div>
 
-  <!-- ВЫБОР УРОВНЯ (1 - 360) -->
   <div id="levelsOverlay" class="overlay">
     <div class="panel">
       <div class="panel-header">
@@ -157,7 +159,6 @@
     </div>
   </div>
 
-  <!-- ИТОГ БОЯ -->
   <div id="endModal" class="overlay">
     <div class="modal-box">
       <h2 id="endTitle">Победа!</h2>
@@ -178,16 +179,13 @@
       if (tg.requestFullscreen) tg.requestFullscreen();
     }
 
-    // ==========================================
-    // 1. ЗВУКОВОЙ ДВИЖОК (WEB AUDIO API)
-    // ==========================================
     let audioCtx = null;
     let soundEnabled = true;
 
     function initAudio() {
       if (!audioCtx) {
-        const AudioContext = window.AudioContext || window.webkitAudioContext;
-        if (AudioContext) audioCtx = new AudioContext();
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (AC) audioCtx = new AC();
       }
       if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
     }
@@ -225,9 +223,6 @@
       lose:    () => { [330, 293, 246, 196].forEach((f, i) => setTimeout(() => playTone(f, 'sawtooth', 0.24, 0.14), i * 130)); }
     };
 
-    // ==========================================
-    // 2. СОХРАНЕНИЯ И ПРОКАЧКА 1-50 LVL
-    // ==========================================
     const DEFAULT_SAVE = {
       gold: 150,
       stage: 1,
@@ -236,9 +231,9 @@
       upgrades: { towerAtk: 1, towerDef: 1, towerSpd: 1, unitAtk: 1, unitDef: 1, unitSpd: 1 }
     };
 
-    let save = JSON.parse(localStorage.getItem('boc_2d_v2') || 'null') || JSON.parse(JSON.stringify(DEFAULT_SAVE));
+    let save = JSON.parse(localStorage.getItem('boc_2d_v3') || 'null') || JSON.parse(JSON.stringify(DEFAULT_SAVE));
     if (!save.maxStage) save.maxStage = save.stage || 1;
-    function persist() { localStorage.setItem('boc_2d_v2', JSON.stringify(save)); }
+    function persist() { localStorage.setItem('boc_2d_v3', JSON.stringify(save)); }
 
     const DIFFICULTIES = [
       { name: 'Обычная', enemyMult: 1.0, goldMult: 1.0 },
@@ -271,17 +266,13 @@
       };
     }
 
-    // ==========================================
-    // 3. 4 БИОМА И ГЕНЕРАТОР 360 УРОВНЕЙ
-    // ==========================================
     const BIOMES = [
-      { name: '🌲 Изумрудный лес',   bg: '#1b2b1b', grid: 'rgba(255,255,255,0.035)', decor: '#142214', wall: '#475569' },
-      { name: '❄️ Ледяные пустоши',  bg: '#1e293b', grid: 'rgba(186,230,253,0.06)', decor: '#334155', wall: '#94a3b8' },
-      { name: '🏜️ Золотая пустыня',  bg: '#3b2b18', grid: 'rgba(253,230,138,0.05)', decor: '#2d2011', wall: '#78350f' },
-      { name: '🌋 Пепельные земли',  bg: '#231719', grid: 'rgba(248,113,113,0.05)', decor: '#180f10', wall: '#57534e' }
+      { name: '🌲 Изумрудный лес',   bg: '#1e331e', grid: 'rgba(255,255,255,0.06)', decor: '#162616', wall: '#64748b' },
+      { name: '❄️ Ледяные пустоши',  bg: '#1e293b', grid: 'rgba(186,230,253,0.08)', decor: '#334155', wall: '#94a3b8' },
+      { name: '🏜️ Золотая пустыня',  bg: '#42301b', grid: 'rgba(253,230,138,0.07)', decor: '#302212', wall: '#92400e' },
+      { name: '🌋 Пепельные земли',  bg: '#291a1d', grid: 'rgba(248,113,113,0.07)', decor: '#1c1113', wall: '#57534e' }
     ];
 
-    // Детерминированный генератор (каждый из 360 уровней всегда одинаковый по раскладке)
     function mulberry32(seed) {
       return function() {
         let t = seed += 0x6D2B79F5;
@@ -326,12 +317,13 @@
     let lastTime = performance.now();
     let aiTimer = 0;
 
-    function resize() {
-      canvas.width = window.innerWidth;
-      canvas.height = window.innerHeight - 46;
+    function updateCanvasSize() {
+      const w = Math.max(320, window.innerWidth || document.documentElement.clientWidth || 800);
+      const h = Math.max(240, (window.innerHeight || document.documentElement.clientHeight || 600) - 46);
+      canvas.width = w;
+      canvas.height = h;
+      return { w, h };
     }
-    window.addEventListener('resize', resize);
-    resize();
 
     function syncHUD() {
       document.getElementById('goldText').innerText = save.gold;
@@ -391,7 +383,6 @@
       document.getElementById('maxUnlockedText').innerText = save.maxStage;
       const grid = document.getElementById('levelsGrid');
       grid.innerHTML = '';
-      // Показываем первые 60 + окно вокруг текущего уровня до 360
       for (let i = 1; i <= 360; i++) {
         const cell = document.createElement('div');
         const unlocked = i <= save.maxStage;
@@ -412,6 +403,10 @@
     function closeLevels() { document.getElementById('levelsOverlay').style.display = 'none'; }
 
     function initLevel() {
+      const size = updateCanvasSize();
+      const W = size.w;
+      const H = size.h;
+
       document.getElementById('endModal').style.display = 'none';
       syncHUD();
       gameOver = false;
@@ -421,27 +416,24 @@
       decorProps = [];
       dragFrom = null;
 
-      const lvl = save.stage;
+      const lvl = Number(save.stage) || 1;
       const chapter = Math.floor((lvl - 1) / 30) + 1;
       currentBiome = BIOMES[(chapter - 1) % BIOMES.length];
       document.getElementById('biomeLabel').innerText = `Глава ${chapter} • ${currentBiome.name}`;
 
       timeLeft = Math.max(120, 195 - Math.floor(lvl / 5));
       const rng = mulberry32(lvl * 9973);
-      const W = canvas.width;
-      const H = canvas.height;
 
       const stageScale = 1 + (lvl - 1) * 0.055;
       const enemyStart = Math.round(18 * stageScale * DIFFICULTIES[save.diffIndex].enemyMult);
 
       towers = [];
-      // 1. Башни игрока (левый фланг)
       const pCount = (lvl % 4 === 0) ? 1 : 2;
       for (let i = 0; i < pCount; i++) {
         towers.push({
           id: towers.length,
-          x: W * (0.11 + rng() * 0.06),
-          y: H * (pCount === 1 ? 0.50 : (0.24 + i * 0.52)),
+          x: W * (0.12 + rng() * 0.05),
+          y: H * (pCount === 1 ? 0.50 : (0.26 + i * 0.48)),
           owner: 'player',
           type: i === 0 ? 'warrior' : (rng() > 0.5 ? 'archer' : 'defense'),
           units: 24 + Math.floor(lvl / 12),
@@ -451,14 +443,13 @@
         });
       }
 
-      // 2. Вражеские фракции (от 1 на ранних уровнях до 3 на поздних)
       const activeEnemies = lvl < 8 ? ['red'] : (lvl < 35 ? ['red', 'green'] : ENEMY_FACTIONS);
       activeEnemies.forEach((faction, idx) => {
         const ySlot = activeEnemies.length === 1 ? 0.50 : (activeEnemies.length === 2 ? (0.26 + idx * 0.48) : (0.20 + idx * 0.30));
         const tType = lvl < 5 ? 'warrior' : TOWER_POOL[Math.floor(rng() * TOWER_POOL.length)];
         towers.push({
           id: towers.length,
-          x: W * (0.78 + rng() * 0.11),
+          x: W * (0.80 + rng() * 0.09),
           y: H * ySlot,
           owner: faction,
           type: tType,
@@ -469,14 +460,13 @@
         });
       });
 
-      // 3. Нейтральные башни в центре (включая Королевские AoE, Магов и Защитные)
       const totalTowers = Math.min(11, 6 + Math.floor(lvl / 40));
       let guard = 0;
       while (towers.length < totalTowers && guard < 80) {
         guard++;
-        const x = W * (0.30 + rng() * 0.42);
-        const y = H * (0.16 + rng() * 0.68);
-        if (towers.every(t => Math.hypot(t.x - x, t.y - y) > 78)) {
+        const x = W * (0.32 + rng() * 0.38);
+        const y = H * (0.18 + rng() * 0.64);
+        if (towers.every(t => Math.hypot(t.x - x, t.y - y) > 76)) {
           const isCenterRoyal = (towers.length === pCount + activeEnemies.length && lvl >= 3);
           const tType = isCenterRoyal ? 'royal' : TOWER_POOL[Math.floor(rng() * TOWER_POOL.length)];
           towers.push({
@@ -492,7 +482,6 @@
         }
       }
 
-      // 4. Стены-преграды начиная с 4 уровня
       if (lvl >= 4) {
         const wallCount = lvl > 50 ? 2 : 1;
         for (let w = 0; w < wallCount; w++) {
@@ -504,7 +493,6 @@
         }
       }
 
-      // 5. Декор ландшафта (камни / деревья)
       for (let d = 0; d < 14; d++) {
         decorProps.push({ x: rng() * W, y: rng() * H, r: 6 + rng() * 10 });
       }
@@ -571,7 +559,7 @@
     }
 
     function findTowerAt(pos) {
-      return towers.find(t => Math.hypot(t.x - pos.x, t.y - pos.y) <= 34);
+      return towers.find(t => Math.hypot(t.x - pos.x, t.y - pos.y) <= 36);
     }
 
     canvas.addEventListener('pointerdown', e => {
@@ -672,8 +660,8 @@
         const s = squads[i];
         if (s.delay > 0) { s.delay -= dt; continue; }
 
-        let dx = s.target.x - s.x;
-        let dy = s.target.y - s.y;
+        const dx = s.target.x - s.x;
+        const dy = s.target.y - s.y;
         const dist = Math.hypot(dx, dy);
 
         if (dist < 24) {
@@ -699,7 +687,6 @@
           let vx = (dx / dist) * s.speed * dt;
           let vy = (dy / dist) * s.speed * dt;
 
-          // Обход стен-преград
           walls.forEach(w => {
             if (s.x + vx > w.x - 6 && s.x + vx < w.x + w.w + 6 &&
                 s.y + vy > w.y - 6 && s.y + vy < w.y + w.h + 6) {
@@ -743,11 +730,11 @@
     }
 
     function drawCastle2D(t) {
-      const f = FACTIONS[t.owner];
-      const spec = TOWER_TYPES[t.type];
+      const f = FACTIONS[t.owner] || FACTIONS.neutral;
+      const spec = TOWER_TYPES[t.type] || TOWER_TYPES.warrior;
       const r = (t.type === 'royal' ? 29 : 25) + (t.level - 1) * 3;
 
-      ctx.fillStyle = 'rgba(0,0,0,0.42)';
+      ctx.fillStyle = 'rgba(0,0,0,0.45)';
       ctx.beginPath();
       ctx.ellipse(t.x, t.y + r * 0.75, r * 1.1, r * 0.45, 0, 0, Math.PI * 2);
       ctx.fill();
@@ -768,7 +755,7 @@
       ctx.lineWidth = t.type === 'defense' ? 3 : 2;
       ctx.strokeRect(t.x - r * 0.78, t.y - r * 0.78, r * 1.56, r * 1.35);
 
-      ctx.font = '14px sans-serif';
+      ctx.font = '15px sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(spec.icon, t.x, t.y - 7);
@@ -790,7 +777,6 @@
       ctx.fillStyle = currentBiome.bg;
       ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-      // Декор биома
       ctx.fillStyle = currentBiome.decor;
       decorProps.forEach(p => {
         ctx.beginPath();
@@ -807,7 +793,6 @@
         ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(canvas.width, y); ctx.stroke();
       }
 
-      // Стены-преграды
       walls.forEach(w => {
         ctx.fillStyle = 'rgba(0,0,0,0.4)';
         ctx.fillRect(w.x + 3, w.y + 4, w.w, w.h);
@@ -817,13 +802,12 @@
         ctx.strokeRect(w.x, w.y, w.w, w.h);
       });
 
-      // Радиусы Королевских AoE-башен
       towers.forEach(t => {
-        const aoe = TOWER_TYPES[t.type].aoeRadius;
-        if (aoe > 0) {
+        const spec = TOWER_TYPES[t.type];
+        if (spec && spec.aoeRadius > 0) {
           ctx.beginPath();
-          ctx.arc(t.x, t.y, aoe, 0, Math.PI * 2);
-          ctx.strokeStyle = t.owner === 'neutral' ? 'rgba(148,163,184,0.22)' : FACTIONS[t.owner].light + '44';
+          ctx.arc(t.x, t.y, spec.aoeRadius, 0, Math.PI * 2);
+          ctx.strokeStyle = t.owner === 'neutral' ? 'rgba(148,163,184,0.28)' : FACTIONS[t.owner].light + '55';
           ctx.lineWidth = 1.5;
           ctx.setLineDash([6, 6]);
           ctx.stroke();
@@ -854,7 +838,7 @@
 
       squads.forEach(s => {
         if (s.delay > 0) return;
-        const f = FACTIONS[s.owner];
+        const f = FACTIONS[s.owner] || FACTIONS.neutral;
         ctx.fillStyle = f.color;
         ctx.beginPath();
         ctx.arc(s.x, s.y + 2, 4.5, 0, Math.PI * 2);
@@ -877,7 +861,11 @@
       requestAnimationFrame(loop);
     }
 
+    window.addEventListener('resize', () => { initLevel(); });
+    window.addEventListener('load', () => { initLevel(); });
+
     initLevel();
+    setTimeout(initLevel, 120);
     requestAnimationFrame(loop);
   </script>
 </body>
