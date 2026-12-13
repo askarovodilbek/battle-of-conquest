@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Battle of Conquest 2D — 50 LVL Upgrade Edition</title>
+  <title>Battle of Conquest 2D — 360 Levels & Sound Edition</title>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
@@ -20,29 +20,40 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
-      padding: 6px 14px;
+      padding: 6px 12px;
       background: rgba(15, 23, 42, 0.96);
       border-bottom: 1px solid rgba(255,255,255,0.12);
       z-index: 15;
       height: 46px;
+      gap: 6px;
     }
-    .hud-left, .hud-right { display: flex; align-items: center; gap: 10px; }
+    .hud-left, .hud-right { display: flex; align-items: center; gap: 7px; }
     .gold-pill {
       background: rgba(245, 158, 11, 0.16);
       border: 1px solid rgba(245, 158, 11, 0.45);
       color: #fbbf24;
-      padding: 4px 10px;
+      padding: 4px 9px;
       border-radius: 999px;
       font-weight: 700;
-      font-size: 13px;
+      font-size: 12px;
+      white-space: nowrap;
     }
     .btn {
-      background: #2563eb; border: none; color: #fff; padding: 6px 11px;
+      background: #2563eb; border: none; color: #fff; padding: 6px 10px;
       border-radius: 8px; font-weight: 600; cursor: pointer; font-size: 12px;
+      white-space: nowrap;
     }
     .btn-upgrade { background: #d97706; }
-    .btn-diff { background: #334155; border: 1px solid rgba(255,255,255,0.15); }
+    .btn-dark { background: #334155; border: 1px solid rgba(255,255,255,0.15); }
     #gameCanvas { flex: 1; width: 100%; display: block; touch-action: none; }
+
+    .biome-badge {
+      position: fixed; top: 52px; left: 12px;
+      background: rgba(15, 23, 42, 0.78);
+      border: 1px solid rgba(255,255,255,0.1);
+      padding: 4px 10px; border-radius: 999px;
+      font-size: 11px; color: #cbd5e1; pointer-events: none; z-index: 10;
+    }
 
     .overlay {
       position: fixed; inset: 0; background: rgba(7, 11, 20, 0.88);
@@ -50,7 +61,7 @@
     }
     .panel {
       background: #1e293b; border: 1px solid rgba(255,255,255,0.16);
-      border-radius: 16px; width: 100%; max-width: 680px; max-height: 92vh;
+      border-radius: 16px; width: 100%; max-width: 680px; max-height: 90vh;
       display: flex; flex-direction: column; overflow: hidden;
     }
     .panel-header {
@@ -76,6 +87,17 @@
     }
     .upg-btn:disabled { background: #334155; color: #64748b; cursor: not-allowed; }
 
+    .levels-grid {
+      padding: 12px; overflow-y: auto;
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(54px, 1fr)); gap: 8px;
+    }
+    .lvl-cell {
+      background: #0f172a; border: 1px solid rgba(255,255,255,0.12); color: #f8fafc;
+      padding: 10px 0; border-radius: 10px; font-weight: 700; font-size: 13px; cursor: pointer; text-align: center;
+    }
+    .lvl-cell.current { border-color: #38bdf8; background: #1d4ed8; }
+    .lvl-cell.locked { opacity: 0.35; cursor: not-allowed; }
+
     .modal-box {
       background: #1e293b; padding: 22px; border-radius: 16px; text-align: center;
       border: 1px solid rgba(255,255,255,0.15); width: 310px;
@@ -88,19 +110,23 @@
 
   <div class="hud">
     <div class="hud-left">
-      <strong style="font-size:14px;">Ур. <span id="lvlNum">1</span></strong>
-      <button class="btn btn-diff" id="diffBtn" onclick="cycleDifficulty()">Сложность: Обычная</button>
+      <button class="btn btn-dark" onclick="openLevels()">🗺️ Ур. <span id="lvlNum">1</span>/360</button>
+      <button class="btn btn-dark" id="diffBtn" onclick="cycleDifficulty()">Обычная</button>
       <span class="gold-pill">🪙 <span id="goldText">150</span></span>
     </div>
     <div class="hud-right">
-      <span id="timerText" style="font-size:13px; color:#cbd5e1;">⏱ 03:00</span>
-      <button class="btn btn-upgrade" onclick="openUpgrades()">⚒️ Прокачка (50 LVL)</button>
-      <button class="btn" onclick="initLevel()">Заново</button>
+      <span id="timerText" style="font-size:12px; color:#cbd5e1;">⏱ 03:00</span>
+      <button class="btn btn-dark" id="soundBtn" onclick="toggleSound()">🔊</button>
+      <button class="btn btn-upgrade" onclick="openUpgrades()">⚒️ 50 LVL</button>
+      <button class="btn" onclick="initLevel()">↻</button>
     </div>
   </div>
 
+  <div class="biome-badge" id="biomeLabel">🌲 Глава 1 • Изумрудный лес</div>
+
   <canvas id="gameCanvas"></canvas>
 
+  <!-- ПРОКАЧКА ДО 50 LVL -->
   <div id="upgradeOverlay" class="overlay">
     <div class="panel">
       <div class="panel-header">
@@ -108,15 +134,30 @@
           <strong style="font-size:15px;">⚒️ Кузница и Академия (Макс. 50 LVL)</strong>
           <div style="font-size:11px; color:#94a3b8;">Улучшения действуют на все ваши башни и отряды</div>
         </div>
-        <div style="display:flex; align-items:center; gap:10px;">
+        <div style="display:flex; align-items:center; gap:8px;">
           <span class="gold-pill">🪙 <span id="goldTextModal">150</span></span>
-          <button class="btn" style="background:#dc2626;" onclick="closeUpgrades()">Закрыть</button>
+          <button class="btn" style="background:#dc2626;" onclick="closeUpgrades()">✕</button>
         </div>
       </div>
       <div class="panel-body" id="upgradeList"></div>
     </div>
   </div>
 
+  <!-- ВЫБОР УРОВНЯ (1 - 360) -->
+  <div id="levelsOverlay" class="overlay">
+    <div class="panel">
+      <div class="panel-header">
+        <div>
+          <strong style="font-size:15px;">🗺️ Карта кампании (360 уровней)</strong>
+          <div style="font-size:11px; color:#94a3b8;">Открыто уровней: <span id="maxUnlockedText">1</span> / 360</div>
+        </div>
+        <button class="btn" style="background:#dc2626;" onclick="closeLevels()">✕</button>
+      </div>
+      <div class="levels-grid" id="levelsGrid"></div>
+    </div>
+  </div>
+
+  <!-- ИТОГ БОЯ -->
   <div id="endModal" class="overlay">
     <div class="modal-box">
       <h2 id="endTitle">Победа!</h2>
@@ -137,25 +178,67 @@
       if (tg.requestFullscreen) tg.requestFullscreen();
     }
 
-    const canvas = document.getElementById('gameCanvas');
-    const ctx = canvas.getContext('2d');
+    // ==========================================
+    // 1. ЗВУКОВОЙ ДВИЖОК (WEB AUDIO API)
+    // ==========================================
+    let audioCtx = null;
+    let soundEnabled = true;
 
+    function initAudio() {
+      if (!audioCtx) {
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        if (AudioContext) audioCtx = new AudioContext();
+      }
+      if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+    }
+
+    function toggleSound() {
+      soundEnabled = !soundEnabled;
+      document.getElementById('soundBtn').innerText = soundEnabled ? '🔊' : '🔇';
+      if (soundEnabled) { initAudio(); playTone(520, 'sine', 0.08, 0.12); }
+    }
+
+    function playTone(freq, type, duration, vol = 0.15, slideTo = null) {
+      if (!soundEnabled) return;
+      initAudio();
+      if (!audioCtx) return;
+      const now = audioCtx.currentTime;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, now);
+      if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, now + duration);
+      gain.gain.setValueAtTime(vol, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(now);
+      osc.stop(now + duration);
+    }
+
+    const SFX = {
+      march:   () => playTone(320, 'triangle', 0.12, 0.12, 580),
+      capture: () => { playTone(440, 'triangle', 0.12, 0.18); setTimeout(() => playTone(660, 'triangle', 0.18, 0.18), 90); },
+      aoe:     () => playTone(140, 'sawtooth', 0.25, 0.16, 42),
+      upgrade: () => { playTone(523, 'sine', 0.1, 0.15); setTimeout(() => playTone(784, 'sine', 0.18, 0.15), 80); },
+      win:     () => { [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => playTone(f, 'triangle', 0.22, 0.18), i * 100)); },
+      lose:    () => { [330, 293, 246, 196].forEach((f, i) => setTimeout(() => playTone(f, 'sawtooth', 0.24, 0.14), i * 130)); }
+    };
+
+    // ==========================================
+    // 2. СОХРАНЕНИЯ И ПРОКАЧКА 1-50 LVL
+    // ==========================================
     const DEFAULT_SAVE = {
       gold: 150,
       stage: 1,
+      maxStage: 1,
       diffIndex: 0,
-      upgrades: {
-        towerAtk: 1,
-        towerDef: 1,
-        towerSpd: 1,
-        unitAtk: 1,
-        unitDef: 1,
-        unitSpd: 1
-      }
+      upgrades: { towerAtk: 1, towerDef: 1, towerSpd: 1, unitAtk: 1, unitDef: 1, unitSpd: 1 }
     };
 
-    let save = JSON.parse(localStorage.getItem('boc_2d_save') || 'null') || JSON.parse(JSON.stringify(DEFAULT_SAVE));
-    function persist() { localStorage.setItem('boc_2d_save', JSON.stringify(save)); }
+    let save = JSON.parse(localStorage.getItem('boc_2d_v2') || 'null') || JSON.parse(JSON.stringify(DEFAULT_SAVE));
+    if (!save.maxStage) save.maxStage = save.stage || 1;
+    function persist() { localStorage.setItem('boc_2d_v2', JSON.stringify(save)); }
 
     const DIFFICULTIES = [
       { name: 'Обычная', enemyMult: 1.0, goldMult: 1.0 },
@@ -164,12 +247,12 @@
     ];
 
     const UPGRADE_META = [
-      { key: 'towerAtk', title: '🏰 Атака башен',        desc: '+2.5% урона гарнизона и AoE-залпов' },
-      { key: 'towerDef', title: '🛡️ Защита башен',       desc: '+2.0% брони стен против штурма' },
-      { key: 'towerSpd', title: '⚡ Скорость башен',     desc: '+2.0% скорости прироста воинов' },
-      { key: 'unitAtk',  title: '⚔️ Сила воинов',        desc: '+2.5% урона отрядов при атаке' },
-      { key: 'unitDef',  title: '🦺 Защита воинов',      desc: '+2.2% живучести отрядов на марше' },
-      { key: 'unitSpd',  title: '👟 Скорость воинов',    desc: '+1.6% скорости бега всех юнитов' }
+      { key: 'towerAtk', title: '🏰 Атака башен',     desc: '+2.5% урона гарнизона и AoE-залпов' },
+      { key: 'towerDef', title: '🛡️ Защита башен',    desc: '+2.0% брони стен против штурма' },
+      { key: 'towerSpd', title: '⚡ Скорость башен',  desc: '+2.0% скорости прироста воинов' },
+      { key: 'unitAtk',  title: '⚔️ Сила воинов',     desc: '+2.5% урона отрядов при атаке' },
+      { key: 'unitDef',  title: '🦺 Защита воинов',   desc: '+2.2% живучести отрядов на марше' },
+      { key: 'unitSpd',  title: '👟 Скорость воинов', desc: '+1.6% скорости бега всех юнитов' }
     ];
 
     function getUpgradeCost(lvl) {
@@ -185,6 +268,26 @@
         unitAtk:  1 + (u.unitAtk - 1) * 0.025,
         unitDef:  1 + (u.unitDef - 1) * 0.022,
         unitSpd:  1 + (u.unitSpd - 1) * 0.016
+      };
+    }
+
+    // ==========================================
+    // 3. 4 БИОМА И ГЕНЕРАТОР 360 УРОВНЕЙ
+    // ==========================================
+    const BIOMES = [
+      { name: '🌲 Изумрудный лес',   bg: '#1b2b1b', grid: 'rgba(255,255,255,0.035)', decor: '#142214', wall: '#475569' },
+      { name: '❄️ Ледяные пустоши',  bg: '#1e293b', grid: 'rgba(186,230,253,0.06)', decor: '#334155', wall: '#94a3b8' },
+      { name: '🏜️ Золотая пустыня',  bg: '#3b2b18', grid: 'rgba(253,230,138,0.05)', decor: '#2d2011', wall: '#78350f' },
+      { name: '🌋 Пепельные земли',  bg: '#231719', grid: 'rgba(248,113,113,0.05)', decor: '#180f10', wall: '#57534e' }
+    ];
+
+    // Детерминированный генератор (каждый из 360 уровней всегда одинаковый по раскладке)
+    function mulberry32(seed) {
+      return function() {
+        let t = seed += 0x6D2B79F5;
+        t = Math.imul(t ^ t >>> 15, t | 1);
+        t ^= t + Math.imul(t ^ t >>> 7, t | 61);
+        return ((t ^ t >>> 14) >>> 0) / 4294967296;
       };
     }
 
@@ -204,9 +307,18 @@
       royal:   { icon: '👑', speed: 108, power: 1.35, defense: 0.72, regen: 1.25, aoeRadius: 145 }
     };
 
+    const TOWER_POOL = ['warrior', 'archer', 'mage', 'defense', 'royal'];
+    const ENEMY_FACTIONS = ['red', 'green', 'yellow'];
+
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+
     let towers = [];
+    let walls = [];
+    let decorProps = [];
     let squads = [];
     let explosions = [];
+    let currentBiome = BIOMES[0];
     let dragFrom = null;
     let pointerPos = { x: 0, y: 0 };
     let timeLeft = 180;
@@ -225,7 +337,7 @@
       document.getElementById('goldText').innerText = save.gold;
       document.getElementById('goldTextModal').innerText = save.gold;
       document.getElementById('lvlNum').innerText = save.stage;
-      document.getElementById('diffBtn').innerText = `Сложность: ${DIFFICULTIES[save.diffIndex].name}`;
+      document.getElementById('diffBtn').innerText = DIFFICULTIES[save.diffIndex].name;
     }
 
     function cycleDifficulty() {
@@ -235,25 +347,20 @@
       initLevel();
     }
 
-    function openUpgrades() {
-      renderUpgrades();
-      document.getElementById('upgradeOverlay').style.display = 'flex';
-    }
-    function closeUpgrades() {
-      document.getElementById('upgradeOverlay').style.display = 'none';
-    }
+    function openUpgrades() { renderUpgrades(); document.getElementById('upgradeOverlay').style.display = 'flex'; }
+    function closeUpgrades() { document.getElementById('upgradeOverlay').style.display = 'none'; }
 
     function buyUpgrade(key) {
       const curLvl = save.upgrades[key];
       if (curLvl >= 50) return;
       const cost = getUpgradeCost(curLvl);
       if (save.gold < cost) return;
-
       save.gold -= cost;
       save.upgrades[key] += 1;
       persist();
       syncHUD();
       renderUpgrades();
+      SFX.upgrade();
       if (tg?.HapticFeedback) tg.HapticFeedback.impactOccurred('medium');
     }
 
@@ -265,7 +372,6 @@
         const isMax = lvl >= 50;
         const cost = getUpgradeCost(lvl);
         const canBuy = !isMax && save.gold >= cost;
-
         const card = document.createElement('div');
         card.className = 'upg-card';
         card.innerHTML = `
@@ -281,37 +387,132 @@
       });
     }
 
+    function openLevels() {
+      document.getElementById('maxUnlockedText').innerText = save.maxStage;
+      const grid = document.getElementById('levelsGrid');
+      grid.innerHTML = '';
+      // Показываем первые 60 + окно вокруг текущего уровня до 360
+      for (let i = 1; i <= 360; i++) {
+        const cell = document.createElement('div');
+        const unlocked = i <= save.maxStage;
+        cell.className = 'lvl-cell' + (i === save.stage ? ' current' : '') + (!unlocked ? ' locked' : '');
+        cell.innerText = i;
+        if (unlocked) {
+          cell.onclick = () => {
+            save.stage = i;
+            persist();
+            closeLevels();
+            initLevel();
+          };
+        }
+        grid.appendChild(cell);
+      }
+      document.getElementById('levelsOverlay').style.display = 'flex';
+    }
+    function closeLevels() { document.getElementById('levelsOverlay').style.display = 'none'; }
+
     function initLevel() {
       document.getElementById('endModal').style.display = 'none';
       syncHUD();
       gameOver = false;
-      timeLeft = 180;
       squads = [];
       explosions = [];
+      walls = [];
+      decorProps = [];
       dragFrom = null;
 
+      const lvl = save.stage;
+      const chapter = Math.floor((lvl - 1) / 30) + 1;
+      currentBiome = BIOMES[(chapter - 1) % BIOMES.length];
+      document.getElementById('biomeLabel').innerText = `Глава ${chapter} • ${currentBiome.name}`;
+
+      timeLeft = Math.max(120, 195 - Math.floor(lvl / 5));
+      const rng = mulberry32(lvl * 9973);
       const W = canvas.width;
       const H = canvas.height;
-      const stageScale = 1 + (save.stage - 1) * 0.08;
-      const enemyStart = Math.round(20 * stageScale * DIFFICULTIES[save.diffIndex].enemyMult);
 
-      towers = [
-        { id: 0, x: W * 0.12, y: H * 0.24, owner: 'player',  type: 'warrior', units: 26, max: 70, level: 1, aoeCd: 0 },
-        { id: 1, x: W * 0.12, y: H * 0.76, owner: 'player',  type: 'archer',  units: 22, max: 70, level: 1, aoeCd: 0 },
-        { id: 2, x: W * 0.27, y: H * 0.50, owner: 'player',  type: 'defense', units: 20, max: 80, level: 1, aoeCd: 0 },
+      const stageScale = 1 + (lvl - 1) * 0.055;
+      const enemyStart = Math.round(18 * stageScale * DIFFICULTIES[save.diffIndex].enemyMult);
 
-        { id: 3, x: W * 0.50, y: H * 0.50, owner: 'neutral', type: 'royal',   units: 24, max: 95, level: 2, aoeCd: 0 },
-        { id: 4, x: W * 0.42, y: H * 0.20, owner: 'neutral', type: 'mage',    units: 14, max: 65, level: 1, aoeCd: 0 },
-        { id: 5, x: W * 0.58, y: H * 0.80, owner: 'neutral', type: 'mage',    units: 14, max: 65, level: 1, aoeCd: 0 },
+      towers = [];
+      // 1. Башни игрока (левый фланг)
+      const pCount = (lvl % 4 === 0) ? 1 : 2;
+      for (let i = 0; i < pCount; i++) {
+        towers.push({
+          id: towers.length,
+          x: W * (0.11 + rng() * 0.06),
+          y: H * (pCount === 1 ? 0.50 : (0.24 + i * 0.52)),
+          owner: 'player',
+          type: i === 0 ? 'warrior' : (rng() > 0.5 ? 'archer' : 'defense'),
+          units: 24 + Math.floor(lvl / 12),
+          max: 75 + Math.floor(lvl / 8),
+          level: 1,
+          aoeCd: 0
+        });
+      }
 
-        { id: 6, x: W * 0.74, y: H * 0.22, owner: 'green',   type: 'archer',  units: enemyStart, max: 80, level: 1, aoeCd: 0 },
-        { id: 7, x: W * 0.74, y: H * 0.78, owner: 'yellow',  type: 'defense', units: enemyStart, max: 85, level: 1, aoeCd: 0 },
-        { id: 8, x: W * 0.88, y: H * 0.50, owner: 'red',     type: 'royal',   units: Math.round(enemyStart * 1.2), max: 95, level: 2, aoeCd: 0 }
-      ];
+      // 2. Вражеские фракции (от 1 на ранних уровнях до 3 на поздних)
+      const activeEnemies = lvl < 8 ? ['red'] : (lvl < 35 ? ['red', 'green'] : ENEMY_FACTIONS);
+      activeEnemies.forEach((faction, idx) => {
+        const ySlot = activeEnemies.length === 1 ? 0.50 : (activeEnemies.length === 2 ? (0.26 + idx * 0.48) : (0.20 + idx * 0.30));
+        const tType = lvl < 5 ? 'warrior' : TOWER_POOL[Math.floor(rng() * TOWER_POOL.length)];
+        towers.push({
+          id: towers.length,
+          x: W * (0.78 + rng() * 0.11),
+          y: H * ySlot,
+          owner: faction,
+          type: tType,
+          units: enemyStart,
+          max: 80 + Math.floor(lvl / 6),
+          level: lvl > 90 ? 2 : 1,
+          aoeCd: 0
+        });
+      });
+
+      // 3. Нейтральные башни в центре (включая Королевские AoE, Магов и Защитные)
+      const totalTowers = Math.min(11, 6 + Math.floor(lvl / 40));
+      let guard = 0;
+      while (towers.length < totalTowers && guard < 80) {
+        guard++;
+        const x = W * (0.30 + rng() * 0.42);
+        const y = H * (0.16 + rng() * 0.68);
+        if (towers.every(t => Math.hypot(t.x - x, t.y - y) > 78)) {
+          const isCenterRoyal = (towers.length === pCount + activeEnemies.length && lvl >= 3);
+          const tType = isCenterRoyal ? 'royal' : TOWER_POOL[Math.floor(rng() * TOWER_POOL.length)];
+          towers.push({
+            id: towers.length,
+            x, y,
+            owner: 'neutral',
+            type: tType,
+            units: Math.round((10 + rng() * 14) * (1 + lvl * 0.02)),
+            max: 85 + Math.floor(lvl / 6),
+            level: isCenterRoyal ? 2 : 1,
+            aoeCd: 0
+          });
+        }
+      }
+
+      // 4. Стены-преграды начиная с 4 уровня
+      if (lvl >= 4) {
+        const wallCount = lvl > 50 ? 2 : 1;
+        for (let w = 0; w < wallCount; w++) {
+          const wx = W * (0.36 + rng() * 0.28);
+          const wy = H * (0.25 + rng() * 0.50);
+          if (towers.every(t => Math.hypot(t.x - wx, t.y - wy) > 65)) {
+            walls.push({ x: wx - 10, y: wy - 45, w: 20, h: 90 });
+          }
+        }
+      }
+
+      // 5. Декор ландшафта (камни / деревья)
+      for (let d = 0; d < 14; d++) {
+        decorProps.push({ x: rng() * W, y: rng() * H, r: 6 + rng() * 10 });
+      }
     }
 
     function nextLevel() {
-      save.stage += 1;
+      if (save.stage < 360) save.stage += 1;
+      if (save.stage > save.maxStage) save.maxStage = save.stage;
       persist();
       initLevel();
     }
@@ -323,12 +524,12 @@
 
       const tSpec = TOWER_TYPES[from.type];
       const pBonus = getPlayerBonuses();
-      const eMult = DIFFICULTIES[save.diffIndex].enemyMult * (1 + (save.stage - 1) * 0.04);
+      const eMult = DIFFICULTIES[save.diffIndex].enemyMult * (1 + (save.stage - 1) * 0.022);
 
       const isPlayer = from.owner === 'player';
-      const speed = tSpec.speed * (isPlayer ? pBonus.unitSpd : (1 + (eMult - 1) * 0.25));
+      const speed = tSpec.speed * (isPlayer ? pBonus.unitSpd : (1 + (eMult - 1) * 0.2));
       const power = tSpec.power * (isPlayer ? pBonus.unitAtk : eMult);
-      const baseHp = from.type === 'defense' ? 1.5 : (from.type === 'archer' ? 0.85 : 1.0);
+      const baseHp = from.type === 'defense' ? 1.55 : (from.type === 'archer' ? 0.85 : 1.0);
       const hp = baseHp * (isPlayer ? pBonus.unitDef : eMult);
 
       const angle = Math.atan2(to.y - from.y, to.x - from.x);
@@ -346,7 +547,10 @@
           delay: i * 0.055
         });
       }
-      if (tg?.HapticFeedback && isPlayer) tg.HapticFeedback.impactOccurred('light');
+      if (isPlayer) {
+        SFX.march();
+        if (tg?.HapticFeedback) tg.HapticFeedback.impactOccurred('light');
+      }
     }
 
     function upgradeTower(t) {
@@ -354,6 +558,7 @@
         t.units -= 15;
         t.level += 1;
         t.max += 25;
+        SFX.upgrade();
         if (tg?.HapticFeedback) tg.HapticFeedback.impactOccurred('medium');
       }
     }
@@ -370,6 +575,7 @@
     }
 
     canvas.addEventListener('pointerdown', e => {
+      initAudio();
       if (gameOver) return;
       const pos = getPos(e);
       pointerPos = pos;
@@ -390,7 +596,7 @@
     });
 
     function runAI() {
-      ['red', 'green', 'yellow'].forEach(faction => {
+      ENEMY_FACTIONS.forEach(faction => {
         const myTowers = towers.filter(t => t.owner === faction && t.units >= 15);
         if (!myTowers.length) return;
         const source = myTowers[Math.floor(Math.random() * myTowers.length)];
@@ -409,16 +615,13 @@
       if (gameOver) return;
 
       timeLeft -= dt;
-      if (timeLeft <= 0) {
-        timeLeft = 0;
-        finishGame(false);
-      }
+      if (timeLeft <= 0) { timeLeft = 0; finishGame(false); }
       const mins = String(Math.floor(timeLeft / 60)).padStart(2, '0');
       const secs = String(Math.floor(timeLeft % 60)).padStart(2, '0');
       document.getElementById('timerText').innerText = `⏱ ${mins}:${secs}`;
 
       const pBonus = getPlayerBonuses();
-      const eMult = DIFFICULTIES[save.diffIndex].enemyMult * (1 + (save.stage - 1) * 0.03);
+      const eMult = DIFFICULTIES[save.diffIndex].enemyMult * (1 + (save.stage - 1) * 0.02);
 
       towers.forEach(t => {
         const spec = TOWER_TYPES[t.type];
@@ -441,6 +644,7 @@
               const impact = enemiesInRange[0];
               const aoeDmg = 1.05 * (isPlayer ? pBonus.towerAtk : eMult);
               explosions.push({ x: impact.x, y: impact.y, r: 10, alpha: 0.9 });
+              SFX.aoe();
 
               for (let j = squads.length - 1; j >= 0; j--) {
                 const s = squads[j];
@@ -468,8 +672,8 @@
         const s = squads[i];
         if (s.delay > 0) { s.delay -= dt; continue; }
 
-        const dx = s.target.x - s.x;
-        const dy = s.target.y - s.y;
+        let dx = s.target.x - s.x;
+        let dy = s.target.y - s.y;
         const dist = Math.hypot(dx, dy);
 
         if (dist < 24) {
@@ -484,13 +688,28 @@
             if (s.target.units <= 0) {
               s.target.owner = s.owner;
               s.target.units = Math.max(1, Math.abs(s.target.units));
-              if (tg?.HapticFeedback && s.owner === 'player') tg.HapticFeedback.notificationOccurred('success');
+              if (s.owner === 'player') {
+                SFX.capture();
+                if (tg?.HapticFeedback) tg.HapticFeedback.notificationOccurred('success');
+              }
             }
           }
           squads.splice(i, 1);
         } else {
-          s.x += (dx / dist) * s.speed * dt;
-          s.y += (dy / dist) * s.speed * dt;
+          let vx = (dx / dist) * s.speed * dt;
+          let vy = (dy / dist) * s.speed * dt;
+
+          // Обход стен-преград
+          walls.forEach(w => {
+            if (s.x + vx > w.x - 6 && s.x + vx < w.x + w.w + 6 &&
+                s.y + vy > w.y - 6 && s.y + vy < w.y + w.h + 6) {
+              vx *= 0.2;
+              vy += (s.y < w.y + w.h / 2 ? -1 : 1) * s.speed * dt;
+            }
+          });
+
+          s.x += vx;
+          s.y += vy;
         }
       }
 
@@ -503,8 +722,14 @@
 
     function finishGame(win) {
       gameOver = true;
+      if (win) {
+        SFX.win();
+        if (save.stage === save.maxStage && save.maxStage < 360) save.maxStage += 1;
+      } else {
+        SFX.lose();
+      }
       const reward = win
-        ? Math.round((85 + save.stage * 20) * DIFFICULTIES[save.diffIndex].goldMult)
+        ? Math.round((85 + save.stage * 18) * DIFFICULTIES[save.diffIndex].goldMult)
         : 20;
       save.gold += reward;
       persist();
@@ -512,7 +737,7 @@
 
       document.getElementById('endTitle').innerText = win ? '🏆 Победа!' : '💀 Поражение';
       document.getElementById('endDesc').innerText = win
-        ? `Уровень пройден! Награда: +${reward} 🪙`
+        ? `Уровень ${save.stage} пройден! Награда: +${reward} 🪙`
         : `Утешительная награда: +${reward} 🪙. Прокачай армию!`;
       document.getElementById('endModal').style.display = 'flex';
     }
@@ -562,10 +787,18 @@
     }
 
     function draw() {
-      ctx.fillStyle = '#1b291b';
+      ctx.fillStyle = currentBiome.bg;
       ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-      ctx.strokeStyle = 'rgba(255,255,255,0.03)';
+      // Декор биома
+      ctx.fillStyle = currentBiome.decor;
+      decorProps.forEach(p => {
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      ctx.strokeStyle = currentBiome.grid;
       ctx.lineWidth = 1;
       for (let x = 0; x < canvas.width; x += 48) {
         ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, canvas.height); ctx.stroke();
@@ -574,6 +807,17 @@
         ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(canvas.width, y); ctx.stroke();
       }
 
+      // Стены-преграды
+      walls.forEach(w => {
+        ctx.fillStyle = 'rgba(0,0,0,0.4)';
+        ctx.fillRect(w.x + 3, w.y + 4, w.w, w.h);
+        ctx.fillStyle = currentBiome.wall;
+        ctx.fillRect(w.x, w.y, w.w, w.h);
+        ctx.strokeStyle = 'rgba(255,255,255,0.25)';
+        ctx.strokeRect(w.x, w.y, w.w, w.h);
+      });
+
+      // Радиусы Королевских AoE-башен
       towers.forEach(t => {
         const aoe = TOWER_TYPES[t.type].aoeRadius;
         if (aoe > 0) {
