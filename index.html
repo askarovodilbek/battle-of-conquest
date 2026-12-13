@@ -4,7 +4,6 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Battle of Conquest 2D — 360 Levels</title>
-  <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
     html, body {
@@ -144,18 +143,21 @@
   </div>
 
   <script>
-    window.onerror = function(msg, url, line) {
-      var b = document.getElementById('biomeLabel');
-      if (b) b.innerText = 'Ошибка: ' + msg + ' (стр. ' + line + ')';
-    };
-
-    var tg = window.Telegram && window.Telegram.WebApp;
-    if (tg) {
-      tg.ready();
-      tg.expand();
-      if (tg.lockOrientation) tg.lockOrientation('landscape');
-      if (tg.requestFullscreen) tg.requestFullscreen();
-    }
+    // Безопасная подгрузка Telegram WebApp API без блокировки рендера
+    (function() {
+      var s = document.createElement('script');
+      s.src = 'https://telegram.org/js/telegram-web-app.js';
+      s.onload = function() {
+        if (window.Telegram && window.Telegram.WebApp) {
+          var tg = window.Telegram.WebApp;
+          tg.ready();
+          tg.expand();
+          if (tg.lockOrientation) tg.lockOrientation('landscape');
+          if (tg.requestFullscreen) tg.requestFullscreen();
+        }
+      };
+      document.head.appendChild(s);
+    })();
 
     var audioCtx = null;
     var soundEnabled = true;
@@ -207,10 +209,10 @@
     };
 
     var save = null;
-    try { save = JSON.parse(localStorage.getItem('boc_2d_v4')); } catch (e) {}
+    try { save = JSON.parse(localStorage.getItem('boc_2d_v5')); } catch (e) {}
     if (!save || !save.upgrades) save = JSON.parse(JSON.stringify(DEFAULT_SAVE));
     if (!save.maxStage) save.maxStage = save.stage || 1;
-    function persist() { try { localStorage.setItem('boc_2d_v4', JSON.stringify(save)); } catch (e) {} }
+    function persist() { try { localStorage.setItem('boc_2d_v5', JSON.stringify(save)); } catch (e) {} }
 
     var DIFFICULTIES = [
       { name: 'Обычная', enemyMult: 1.0, goldMult: 1.0 },
@@ -396,7 +398,6 @@
       var lvl = Number(save.stage) || 1;
       var chapter = Math.floor((lvl - 1) / 30) + 1;
       currentBiome = BIOMES[(chapter - 1) % BIOMES.length];
-      document.getElementById('biomeLabel').innerText = 'Глава ' + chapter + ' • ' + currentBiome.name;
 
       timeLeft = Math.max(120, 195 - Math.floor(lvl / 5));
       var rng = mulberry32(lvl * 9973);
@@ -474,6 +475,8 @@
       for (var d = 0; d < 14; d++) {
         decorProps.push({ x: rng() * W, y: rng() * H, r: 6 + rng() * 10 });
       }
+
+      document.getElementById('biomeLabel').innerText = 'Глава ' + chapter + ' • ' + currentBiome.name + ' • Башен: ' + towers.length;
     }
 
     function nextLevel() {
